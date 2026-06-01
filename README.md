@@ -1,4 +1,4 @@
-# Symplectic ML for Financial Data 📈
+# Symplectic ML for Financial Data 
 
 A self-learning machine learning system for stock market analysis based on **Symplectic Geometry** and **Hamiltonian Neural Networks (HNN)**.
 
