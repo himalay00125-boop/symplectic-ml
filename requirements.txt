@@ -1,0 +1,5 @@
+torch
+alpaca-trade-api
+pandas
+numpy
+matplotlib
