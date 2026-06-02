@@ -1,5 +1,5 @@
 torch
-alpaca-trade-api
+MetaTrader5
 pandas
 numpy
 matplotlib

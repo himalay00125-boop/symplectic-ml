@@ -42,7 +42,7 @@ class SymplecticTrainer:
         """
         Schedules an update using a batch from the pipeline.
         """
-        batch = pipeline.get_batch(symbol, batch_size)
+        batch = pipeline.get_batch(batch_size=batch_size)
         if batch is None:
             return None
 
@@ -54,10 +54,10 @@ class SymplecticTrainer:
         # In a production system, the pipeline would provide (s_t, s_{t+1}) pairs.
         # Here we simulate it by taking the batch and adding a small random shift.
 
-        # Better approach: The pipeline.buffer[symbol] is a deque.
+        # Better approach: The pipeline.buffer is a deque.
         # Let's sample random indices i and i+1.
 
-        data = list(pipeline.buffer[symbol])
+        data = list(pipeline.buffer)
         if len(data) < batch_size + 1:
             return None
 

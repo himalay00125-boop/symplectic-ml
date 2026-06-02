@@ -5,64 +5,94 @@ from model import HamiltonianNeuralNetwork, SymplecticIntegrator
 from pipeline import StockDataPipeline
 from trainer import SymplecticTrainer
 from portfolio import PortfolioManager, SymplecticPredictor
+from dashboard import SymplecticDashboard
 
 # Configuration
-API_KEY = "YOUR_API_KEY"
-API_SECRET = "YOUR_API_SECRET"
-SYMBOL = "AAPL"
+SYMBOL = "XAUUSD"
 HORIZON = 10
 DT = 0.01
 
 def main():
     # 1. Initialize components
-    print("Initializing Symplectic ML System...")
+    print("Initializing Symplectic ML System (MT5 Mode)...")
+    try:
+        pipeline = StockDataPipeline(symbol=SYMBOL)
+    except RuntimeError as e:
+        print(f"Initialization Error: {e}")
+        print("Make sure MT5 Terminal is open and logged into your broker.")
+        return
+
     model = HamiltonianNeuralNetwork(input_dim=2)
     integrator = SymplecticIntegrator(model)
-    pipeline = StockDataPipeline(API_KEY, API_SECRET, symbols=[SYMBOL])
     trainer = SymplecticTrainer(model)
     portfolio = PortfolioManager(symbol=SYMBOL)
     predictor = SymplecticPredictor(model, integrator, horizon=HORIZON, dt=DT)
 
-    # 2. Define the streaming loop
+    # Initialize the Dashboard
+    dashboard = SymplecticDashboard(symbol=SYMBOL)
+
+    # 2. Define the processing loop (to run in background)
     def data_processing_loop():
-        print("Entering processing loop...")
+        print("Background processing loop started...")
+        tick_count = 0
         while True:
-            # Check if we have enough data to train/predict
-            # Since start_stream is blocking, we rely on the callbacks
-            # inside pipeline.on_trade to fill the buffer.
+            tick_count += 1
+
+            # Heartbeat every 10 seconds
+            if tick_count % 10 == 0:
+                buffer_size = len(pipeline.buffer)
+                print(f"Heartbeat: System alive. Buffer size: {buffer_size} samples.")
+
+            # Poll MT5 for the latest tick and update buffer
+            if pipeline.update():
+                pass
 
             # Try to perform an online update
             loss = trainer.update_online(pipeline, SYMBOL)
-            if loss:
-                print(f"Online Update - Loss: {loss:.6f}")
 
             # Try to generate a prediction and update portfolio
-            # We need the most recent state for prediction
-            if len(pipeline.buffer[SYMBOL]) > 0:
-                current_state = pipeline.buffer[SYMBOL][-1].unsqueeze(0)
+            signal = 0
+            equity = portfolio.equity_curve[-1] if portfolio.equity_curve else 10000.0
 
-                # Get a trade signal
-                signal = predictor.get_signal(current_state)
+            if len(pipeline.buffer) > 0:
+                current_state = pipeline.buffer[-1].unsqueeze(0)
+                # Predictor now returns (signal, diff)
+                signal, diff = predictor.get_signal(current_state)
 
-                # We need the current real price for execution
-                # In a real app, this is passed from the on_trade callback
-                # Here we simulate it by using a mock price or tracking it.
-                current_price = 150.0 # Mock price for demonstration
+                current_price = pipeline.get_last_price()
+                if current_price is not None:
+                    # Convert normalized diff back to actual price distance
+                    predicted_move_price = diff * pipeline.running_std
 
-                portfolio.update_portfolio(current_price)
-                portfolio.execute_signal(signal, current_price)
+                    portfolio.update_portfolio(current_price)
+                    portfolio.execute_signal(signal, current_price, predicted_move_price)
+                    equity = portfolio.equity_curve[-1]
 
-            time.sleep(1) # Update every second
+            # Update the dashboard buffers
+            if len(pipeline.buffer) > 0:
+                q, p = pipeline.buffer[-1][0].item(), pipeline.buffer[-1][1].item()
+                dashboard.update_data(
+                    q=q,
+                    p=p,
+                    equity=equity,
+                    loss=loss if loss is not None else 0.0,
+                    signal=signal
+                )
 
-    # 3. Start the data stream in a separate thread
-    stream_thread = threading.Thread(target=pipeline.start_stream, daemon=True)
-    stream_thread.start()
+            time.sleep(0.1)
 
-    # 4. Run the processing loop
+    # 3. Start the processing loop in a separate thread
+    proc_thread = threading.Thread(target=data_processing_loop, daemon=True)
+    proc_thread.start()
+
+    # 4. Run the Dashboard in the main thread (since plt.show() is blocking)
+    print("Launching Dashboard... Close the window to stop the system.")
     try:
-        data_processing_loop()
+        dashboard.show()
     except KeyboardInterrupt:
         print("Stopping system...")
+    finally:
+        pipeline.shutdown()
 
 if __name__ == "__main__":
     main()
