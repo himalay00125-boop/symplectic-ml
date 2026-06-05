@@ -52,7 +52,7 @@ The project is divided into five core modules:
    python main.py
    ```
 
-## 🛠️ Technical Details
+##  Technical Details
 
 ### The Hamiltonian Approach
 The model learns a function $H(q, p)$ such that the dynamics follow Hamilton's equations:
